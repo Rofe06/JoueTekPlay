@@ -1,0 +1,28 @@
+# Build output
+build/
+build-*/
+cmake-build-*/
+out/
+CMakeUserPresets.json
+compile_commands.json
+
+# IDEs / editors
+.vs/
+.vscode/
+.idea/
+*.swp
+*~
+.cache/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Python (tools/)
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# MIDI captures (local analysis data)
+tools/captures/

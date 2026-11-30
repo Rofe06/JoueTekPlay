@@ -30,7 +30,9 @@ juce_generate_juce_header(JoueTekPlay)
 target_sources(JoueTekPlay
     PRIVATE
         src/Main.cpp
-        src/MainComponent.cpp)
+        src/MainComponent.cpp
+        src/midi/JoueDevice.cpp
+        src/midi/JoueDeviceMatcher.cpp)
 
 target_include_directories(JoueTekPlay PRIVATE src)
 
@@ -51,3 +53,36 @@ target_link_libraries(JoueTekPlay
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags
         juce::juce_recommended_warning_flags)
+
+# ---------------------------------------------------------------------------
+# Unit tests (juce::UnitTest), run with ctest
+option(JOUETEKPLAY_BUILD_TESTS "Build the unit tests" ON)
+
+if(JOUETEKPLAY_BUILD_TESTS)
+    enable_testing()
+
+    juce_add_console_app(JoueTekPlayTests
+        PRODUCT_NAME "JoueTekPlayTests")
+
+    target_sources(JoueTekPlayTests
+        PRIVATE
+            tests/TestMain.cpp
+            tests/JoueDeviceMatcherTests.cpp
+            src/midi/JoueDeviceMatcher.cpp)
+
+    target_include_directories(JoueTekPlayTests PRIVATE src)
+
+    target_compile_definitions(JoueTekPlayTests
+        PRIVATE
+            JUCE_WEB_BROWSER=0
+            JUCE_USE_CURL=0)
+
+    target_link_libraries(JoueTekPlayTests
+        PRIVATE
+            juce::juce_audio_devices
+        PUBLIC
+            juce::juce_recommended_config_flags
+            juce::juce_recommended_warning_flags)
+
+    add_test(NAME JoueTekPlayTests COMMAND JoueTekPlayTests)
+endif()

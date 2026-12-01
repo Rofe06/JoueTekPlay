@@ -2,45 +2,41 @@
 
 namespace
 {
-constexpr int numInputChannels  = 0;
-constexpr int numOutputChannels = 2;
+    constexpr int numInputChannels  = 0;
+    constexpr int numOutputChannels = 2;
+    constexpr int autoItemId = 1;
+    constexpr int firstDeviceItemId = 2;
+    constexpr int activityFlashMs = 150;
+    constexpr int padRadioGroup = 1001;
+    constexpr auto autoDetectKey = "autoDetectPads";
+    constexpr auto manualPadKey  = "manualPad";
 
-constexpr int autoItemId = 1;
-constexpr int firstDeviceItemId = 2;
-
-constexpr int activityFlashMs = 150;
-constexpr int padRadioGroup = 1001;
-
-constexpr auto autoDetectKey = "autoDetectPads";
-constexpr auto manualPadKey  = "manualPad";
-
-juce::String describeSource (PadDetector::Source source)
-{
-    switch (source)
+    juce::String describeSource (PadDetector::Source source)
     {
-        case PadDetector::Source::none:         return {};
-        case PadDetector::Source::notification: return "detected";
-        case PadDetector::Source::channel:      return "guessed from MIDI channel";
-        case PadDetector::Source::manual:       return "manual";
+        switch (source)
+        {
+            case PadDetector::Source::none:             return {};
+            case PadDetector::Source::notification:     return "detected";
+            case PadDetector::Source::channel:          return "guessed from MIDI channel";
+            case PadDetector::Source::manual:           return "manual";
+        }
+        return {};
     }
 
-    return {};
-}
+    juce::String describeShortMessage (uint32_t packed)
+    {
+        const auto status = static_cast<juce::uint8> (packed >> 16);
+        const auto data1  = static_cast<juce::uint8> (packed >> 8);
+        const auto data2  = static_cast<juce::uint8> (packed);
 
-juce::String describeShortMessage (uint32_t packed)
-{
-    const auto status = static_cast<juce::uint8> (packed >> 16);
-    const auto data1  = static_cast<juce::uint8> (packed >> 8);
-    const auto data2  = static_cast<juce::uint8> (packed);
-
-    return juce::MidiMessage (status, data1, data2).getDescription();
+        return juce::MidiMessage (status, data1, data2).getDescription();
+    }
 }
-} // namespace
 
 MainComponent::MainComponent()
 {
     juce::PropertiesFile::Options options;
-    options.applicationName     = "JoueTekPlay";
+    options.applicationName     = "JoueTekPlay Controller";
     options.filenameSuffix      = ".settings";
     options.folderName          = "JoueTekPlay";
     options.osxLibrarySubFolder = "Application Support";

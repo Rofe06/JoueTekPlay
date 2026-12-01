@@ -1,7 +1,6 @@
 #pragma once
 
 #include <JuceHeader.h>
-
 #include "midi/JoueDevice.h"
 #include "midi/PadDetector.h"
 

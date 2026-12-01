@@ -9,6 +9,23 @@ constexpr int autoItemId = 1;
 constexpr int firstDeviceItemId = 2;
 
 constexpr int activityFlashMs = 150;
+constexpr int padRadioGroup = 1001;
+
+constexpr auto autoDetectKey = "autoDetectPads";
+constexpr auto manualPadKey  = "manualPad";
+
+juce::String describeSource (PadDetector::Source source)
+{
+    switch (source)
+    {
+        case PadDetector::Source::none:         return {};
+        case PadDetector::Source::notification: return "detected";
+        case PadDetector::Source::channel:      return "guessed from MIDI channel";
+        case PadDetector::Source::manual:       return "manual";
+    }
+
+    return {};
+}
 
 juce::String describeShortMessage (uint32_t packed)
 {
@@ -22,6 +39,13 @@ juce::String describeShortMessage (uint32_t packed)
 
 MainComponent::MainComponent()
 {
+    juce::PropertiesFile::Options options;
+    options.applicationName     = "JoueTekPlay";
+    options.filenameSuffix      = ".settings";
+    options.folderName          = "JoueTekPlay";
+    options.osxLibrarySubFolder = "Application Support";
+    settings.setStorageParameters (options);
+
     const auto error = deviceManager.initialiseWithDefaultDevices (numInputChannels, numOutputChannels);
 
     if (error.isNotEmpty())
@@ -37,6 +61,46 @@ MainComponent::MainComponent()
     deviceSelector.onChange = [this] { deviceSelectorChanged(); };
     addAndMakeVisible (deviceSelector);
 
+    padLabel.setFont (juce::FontOptions (16.0f));
+    addAndMakeVisible (padLabel);
+
+    for (auto pad : joue::selectablePads)
+    {
+        auto* button = padButtons.add (new juce::TextButton (joue::toString (pad)));
+        button->setClickingTogglesState (true);
+        button->setRadioGroupId (padRadioGroup, juce::dontSendNotification);
+        button->onClick = [this, pad, button]
+        {
+            if (button->getToggleState())
+            {
+                padDetector.selectManually (pad);
+                saveSettings();
+            }
+        };
+        addAndMakeVisible (button);
+    }
+
+    autoDetectToggle.onClick = [this]
+    {
+        padDetector.setAutoDetect (autoDetectToggle.getToggleState());
+        saveSettings();
+    };
+    addAndMakeVisible (autoDetectToggle);
+
+    {
+        auto* props = settings.getUserSettings();
+        padDetector.setAutoDetect (props->getBoolValue (autoDetectKey, true));
+
+        const auto savedPad = joue::padTypeFromString (props->getValue (manualPadKey));
+
+        // Restore the last manual choice; the board will correct it if a pad is detected.
+        if (savedPad != joue::PadType::none)
+            padDetector.selectManually (savedPad);
+    }
+
+    autoDetectToggle.setToggleState (padDetector.isAutoDetect(), juce::dontSendNotification);
+    padDetector.addListener (this);
+
     activityLabel.setJustificationType (juce::Justification::centredLeft);
     addAndMakeVisible (activityLabel);
 
@@ -49,6 +113,7 @@ MainComponent::MainComponent()
     updateAudioStatus();
     updateMidiStatus();
     rebuildDeviceSelector();
+    updatePadStatus();
 
     startTimerHz (30);
     setSize (800, 600);
@@ -57,6 +122,7 @@ MainComponent::MainComponent()
 MainComponent::~MainComponent()
 {
     stopTimer();
+    padDetector.removeListener (this);
     joueDevice.removeListener (this);
     deviceManager.removeChangeListener (this);
     deviceManager.closeAudioDevice();
@@ -79,6 +145,7 @@ void MainComponent::paint (juce::Graphics& g)
 
     g.setColour (juce::Colours::grey);
     g.drawHorizontalLine (64, 0.0f, (float) getWidth());
+    g.drawHorizontalLine (116, 0.0f, (float) getWidth());
 }
 
 void MainComponent::resized()
@@ -92,6 +159,17 @@ void MainComponent::resized()
     midiStatusLabel.setBounds (header);
 
     area.removeFromTop (16);
+    auto padRow = area.removeFromTop (36);
+    autoDetectToggle.setBounds (padRow.removeFromRight (170));
+
+    for (int i = padButtons.size(); --i >= 0;)
+    {
+        padButtons[i]->setBounds (padRow.removeFromRight (90).reduced (3, 2));
+    }
+
+    padLabel.setBounds (padRow);
+
+    area.removeFromTop (20);
     activityLabel.setBounds (area.removeFromTop (24));
     audioStatusLabel.setBounds (area);
 }
@@ -103,8 +181,60 @@ void MainComponent::changeListenerCallback (juce::ChangeBroadcaster*)
 
 void MainComponent::joueDeviceChanged()
 {
+    const auto& status = joueDevice.getStatus();
+    padDetector.boardChanged (status.connected, status.isJoue);
+
     updateMidiStatus();
     rebuildDeviceSelector();
+}
+
+void MainComponent::padChanged (const PadDetector::State& state)
+{
+    updatePadStatus();
+    loadDefaultInstrument (state.pad);
+}
+
+void MainComponent::updatePadStatus()
+{
+    const auto& state = padDetector.getState();
+
+    juce::String text ("Pad: ");
+
+    if (state.pad == joue::PadType::none)
+        text << (state.source == PadDetector::Source::notification ? "none on the board" : "none");
+    else
+        text << joue::toString (state.pad);
+
+    if (state.pad == joue::PadType::unknown && state.padId.isNotEmpty())
+        text << " (id " << state.padId << ")";
+
+    if (const auto source = describeSource (state.source); source.isNotEmpty() && state.pad != joue::PadType::none)
+        text << "  -  " << source;
+
+    padLabel.setText (text, juce::dontSendNotification);
+
+    for (int i = 0; i < padButtons.size(); ++i)
+        padButtons[i]->setToggleState (joue::selectablePads[i] == state.pad, juce::dontSendNotification);
+}
+
+void MainComponent::loadDefaultInstrument (joue::PadType pad)
+{
+    // TODO: hand over to the InstrumentEngine once it exists (sound banks: #11).
+    juce::ignoreUnused (pad);
+    DBG ("MainComponent: load default instrument for pad " << joue::toString (pad));
+}
+
+void MainComponent::saveSettings()
+{
+    auto* props = settings.getUserSettings();
+    props->setValue (autoDetectKey, padDetector.isAutoDetect());
+
+    const auto& state = padDetector.getState();
+
+    if (state.source == PadDetector::Source::manual)
+        props->setValue (manualPadKey, joue::toString (state.pad));
+
+    props->saveIfNeeded();
 }
 
 void MainComponent::timerCallback()

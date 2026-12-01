@@ -27,14 +27,29 @@ bool isJouePlay (const juce::String& name)
     return normalise (name).contains ("joueplay");
 }
 
+bool isJoueEditPort (const juce::String& name)
+{
+    const auto n = normalise (name);
+    return n.contains ("joue") && n.contains ("edit");
+}
+
 std::optional<juce::MidiDeviceInfo> findJoueDevice (const juce::Array<juce::MidiDeviceInfo>& devices)
 {
     for (const auto& d : devices)
-        if (isJouePlay (d.name))
+        if (isJouePlay (d.name) && ! isJoueEditPort (d.name))
             return d;
 
     for (const auto& d : devices)
-        if (isJoueDevice (d.name))
+        if (isJoueDevice (d.name) && ! isJoueEditPort (d.name))
+            return d;
+
+    return std::nullopt;
+}
+
+std::optional<juce::MidiDeviceInfo> findJoueEditPort (const juce::Array<juce::MidiDeviceInfo>& devices)
+{
+    for (const auto& d : devices)
+        if (isJoueEditPort (d.name))
             return d;
 
     return std::nullopt;

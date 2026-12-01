@@ -21,8 +21,18 @@ namespace joue::matcher
     /** True if the port looks like a Joué Play specifically. */
     bool isJouePlay (const juce::String& name);
 
-    /** Picks the best Joué port: a Joué Play first, then any other Joué device. */
+    /** True for the board's secondary "Joue Edit" port, which carries the pad SysEx
+        notifications but no notes.
+    */
+    bool isJoueEditPort (const juce::String& name);
+
+    /** Picks the best Joué port to play from: a Joué Play first, then any other Joué
+        device. Edit ports are never picked.
+    */
     std::optional<juce::MidiDeviceInfo> findJoueDevice (const juce::Array<juce::MidiDeviceInfo>& devices);
+
+    /** Finds the edit port of a connected Joué board. */
+    std::optional<juce::MidiDeviceInfo> findJoueEditPort (const juce::Array<juce::MidiDeviceInfo>& devices);
 
     /** Finds a previously selected device. The identifier is tried first; the name is
         used as a fallback because some backends (ALSA) assign a new identifier when

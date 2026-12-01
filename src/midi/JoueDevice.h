@@ -12,6 +12,7 @@
       the MIDI device list changes (hot-plug).
     - Manual mode: connects to a user-selected MIDI input (fallback for other
       controllers), and reconnects to it when it is plugged back in.
+    - When the main port is a Joué board, its "Joue Edit" port is opened too.
 
     All public methods must be called on the message thread. Incoming MIDI is forwarded
     to the Receiver on the MIDI thread.
@@ -20,11 +21,16 @@ class JoueDevice final : private juce::MidiInputCallback,
                          private juce::Timer
 {
 public:
-    /** Receives incoming MIDI. Called on the MIDI thread: must not block or allocate. */
+    /** The board exposes two MIDI ports: "Joue Play" (notes, CC, pitch bend) and
+        "Joue Edit" (SysEx, e.g. pad notifications).
+    */
+    enum class Port { main, edit };
+
+    /** Receives incoming MIDI. Called on the MIDI thread: must not block. */
     struct Receiver
     {
         virtual ~Receiver() = default;
-        virtual void handleMidi (const juce::MidiMessage&) = 0;
+        virtual void handleMidi (Port, const juce::MidiMessage&) = 0;
     };
 
     /** Notified on the message thread when the connection or the device list changes. */
@@ -41,6 +47,7 @@ public:
         bool connected = false;
         bool isJoue = false;      // a Joué instrument (vs. another MIDI controller)
         bool hasOutput = false;
+        bool hasEditPort = false;
         juce::MidiDeviceInfo input;
     };
 
@@ -76,6 +83,7 @@ private:
     void refresh();
     std::optional<juce::MidiDeviceInfo> findTarget() const;
     void open (const juce::MidiDeviceInfo& input);
+    void openEditPortIfNeeded();
     void close();
     void notify();
 
@@ -86,6 +94,8 @@ private:
 
     juce::Array<juce::MidiDeviceInfo> availableInputs;
     std::unique_ptr<juce::MidiInput> midiInput;
+    std::unique_ptr<juce::MidiInput> editInput;
+    std::atomic<juce::MidiInput*> editInputForCallback { nullptr };   // read on the MIDI thread
     std::unique_ptr<juce::MidiOutput> midiOutput;
     Status status;
 

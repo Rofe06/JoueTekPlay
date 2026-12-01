@@ -53,6 +53,14 @@ public:
             expectEquals (found->identifier, juce::String ("24:0"));
         }
 
+        beginTest ("the edit port is never picked as the main port");
+        {
+            const auto devices = makeDevices ({ { "Joue Edit", "24-1" }, { "Joue Play", "24-0" } });
+            expectEquals (findJoueDevice (devices)->identifier, juce::String ("24-0"));
+            expectEquals (findJoueEditPort (devices)->identifier, juce::String ("24-1"));
+            expect (! findJoueDevice (makeDevices ({ { "Joue Edit", "24-1" } })).has_value());
+        }
+
         beginTest ("findJoueDevice returns nothing without a Joue device");
         expect (! findJoueDevice (makeDevices ({ { "Midi Through Port-0", "14:0" } })).has_value());
 

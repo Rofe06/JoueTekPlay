@@ -32,7 +32,9 @@ target_sources(JoueTekPlay
         src/Main.cpp
         src/MainComponent.cpp
         src/midi/JoueDevice.cpp
-        src/midi/JoueDeviceMatcher.cpp)
+        src/midi/JoueDeviceMatcher.cpp
+        src/midi/PadDetector.cpp
+        src/midi/PadProtocol.cpp)
 
 target_include_directories(JoueTekPlay PRIVATE src)
 
@@ -68,7 +70,9 @@ if(JOUETEKPLAY_BUILD_TESTS)
         PRIVATE
             tests/TestMain.cpp
             tests/JoueDeviceMatcherTests.cpp
-            src/midi/JoueDeviceMatcher.cpp)
+            tests/PadProtocolTests.cpp
+            src/midi/JoueDeviceMatcher.cpp
+            src/midi/PadProtocol.cpp)
 
     target_include_directories(JoueTekPlayTests PRIVATE src)
 

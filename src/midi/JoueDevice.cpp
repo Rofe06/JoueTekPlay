@@ -56,6 +56,7 @@ void JoueDevice::refresh()
 
     const auto previousInputs = availableInputs;
     const auto previousIdentifier = status.input.identifier;
+    const auto previousHasEditPort = status.hasEditPort;
 
     availableInputs = juce::MidiInput::getAvailableDevices();
     const auto target = findTarget();
@@ -72,13 +73,19 @@ void JoueDevice::refresh()
             open (*target);
     }
 
+    openEditPortIfNeeded();
+
     // Keep retrying while a target exists but could not be opened.
-    if (target.has_value() && midiInput == nullptr)
+    const auto editMissing = status.isJoue && editInput == nullptr
+                          && joue::matcher::findJoueEditPort (availableInputs).has_value();
+
+    if ((target.has_value() && midiInput == nullptr) || editMissing)
         startTimer (retryIntervalMs);
     else
         stopTimer();
 
-    if (availableInputs != previousInputs || status.input.identifier != previousIdentifier)
+    if (availableInputs != previousInputs || status.input.identifier != previousIdentifier
+        || status.hasEditPort != previousHasEditPort)
         notify();
 }
 
@@ -112,14 +119,44 @@ void JoueDevice::open (const juce::MidiDeviceInfo& input)
     DBG ("JoueDevice: connected to " << input.name << " [" << input.identifier << "]");
 }
 
+void JoueDevice::openEditPortIfNeeded()
+{
+    if (! status.isJoue || editInput != nullptr)
+        return;
+
+    const auto edit = joue::matcher::findJoueEditPort (availableInputs);
+
+    if (! edit.has_value())
+        return;
+
+    editInput = juce::MidiInput::openDevice (edit->identifier, this);
+
+    if (editInput == nullptr)
+    {
+        DBG ("JoueDevice: cannot open edit port " << edit->name);
+        return;
+    }
+
+    editInputForCallback.store (editInput.get());
+    editInput->start();
+    status.hasEditPort = true;
+    DBG ("JoueDevice: edit port opened " << edit->name << " [" << edit->identifier << "]");
+}
+
 void JoueDevice::close()
 {
+    if (editInput != nullptr)
+        editInput->stop();
+
+    editInputForCallback.store (nullptr);
+
     if (midiInput != nullptr)
     {
         midiInput->stop();
         DBG ("JoueDevice: disconnected from " << status.input.name);
     }
 
+    editInput = nullptr;
     midiInput = nullptr;
     midiOutput = nullptr;
     status = {};
@@ -134,8 +171,16 @@ bool JoueDevice::sendMessage (const juce::MidiMessage& message)
     return true;
 }
 
-void JoueDevice::handleIncomingMidiMessage (juce::MidiInput*, const juce::MidiMessage& message)
+void JoueDevice::handleIncomingMidiMessage (juce::MidiInput* source, const juce::MidiMessage& message)
 {
+    const auto port = (source != nullptr && source == editInputForCallback.load()) ? Port::edit : Port::main;
+
+    if (receiver != nullptr)
+        receiver->handleMidi (port, message);
+
+    if (port == Port::edit)
+        return;
+
     receivedCount.fetch_add (1, std::memory_order_relaxed);
 
     if (message.getRawDataSize() <= 3)
@@ -148,9 +193,6 @@ void JoueDevice::handleIncomingMidiMessage (juce::MidiInput*, const juce::MidiMe
 
         lastShortMessage.store (packed, std::memory_order_relaxed);
     }
-
-    if (receiver != nullptr)
-        receiver->handleMidi (message);
 }
 
 void JoueDevice::timerCallback()
